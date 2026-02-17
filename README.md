@@ -101,10 +101,13 @@ Large PDFs exceeding your configured threshold are automatically categorized bef
 - Compressed copy → `PDFs/{category}/Compressed/`
 
 Categories detected from filename:
-- **Invoices:** invoice, bill, payment, receipt, tax
-- **Finance:** bank, statement, transaction, finance, credit, debit  
-- **Study:** notes, note, lecture, study, class, course, assignment, homework, exam
+- **Invoices:** invoice, bill, receipt, rechnung, facture, factura, fattura, fatura, factuur, счет, 发票, 請求書, 세금계산서, فاتورة
+- **Finance:** bank, statement, transaction, kontoauszug, banque, banco, banca, банк, 银行, 銀行, 은행, بنك
+- **Study:** notes, lecture, study, assignment, homework, exam, notizen, vorlesung, cours, notas, заметки, 笔记, ノート, 노트, ملاحظات
 - **Unsorted:** Everything else
+
+**Multilingual Support:**  
+FlowSquire automatically detects PDF categories in **12 languages**: English, German, French, Spanish, Italian, Portuguese, Dutch, Russian, Chinese (Simplified), Japanese, Korean, and Arabic. Files like `Rechnung_2026.pdf`, `ACME銀行_statement.pdf`, or `发票_2026.pdf` are automatically sorted into the correct category.
 
 Example: `invoice_large.pdf` (10MB) → `PDFs/Invoices/invoice_large.pdf` + `PDFs/Invoices/Compressed/invoice_large_compressed.pdf`
 
