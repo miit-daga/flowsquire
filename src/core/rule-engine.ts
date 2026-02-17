@@ -103,7 +103,7 @@ export function findMatchingRules(rules: Rule[], filePath: string): Rule[] {
 export function detectPdfCategory(fileName: string): string {
   const lowerFileName = fileName.toLowerCase();
   
-  // Check arXiv papers first (highest priority)
+  // Check arXiv papers first for categorization
   // Format: YYMM.NNNNN or YYMM.NNNN or YYMM.NNNNNvV (e.g., 2601.16163v1.pdf)
   const arxivPattern = /^\d{4}\.\d{4,5}(v\d+)?$/;
   const baseFileName = fileName.replace(/\.pdf$/i, '');
