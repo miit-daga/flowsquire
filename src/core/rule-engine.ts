@@ -103,6 +103,14 @@ export function findMatchingRules(rules: Rule[], filePath: string): Rule[] {
 export function detectPdfCategory(fileName: string): string {
   const lowerFileName = fileName.toLowerCase();
   
+  // Check arXiv papers first (highest priority)
+  // Format: YYMM.NNNNN or YYMM.NNNN or YYMM.NNNNNvV (e.g., 2601.16163v1.pdf)
+  const arxivPattern = /^\d{4}\.\d{4,5}(v\d+)?$/;
+  const baseFileName = fileName.replace(/\.pdf$/i, '');
+  if (arxivPattern.test(baseFileName)) {
+    return 'Research(arXiv)';
+  }
+  
   // Multilingual keywords matching the rule definitions
   const invoiceKeywords = ['invoice', 'bill', 'receipt', 'rechnung', 'facture', 'factura', 'fattura', 'fatura', 'factuur', 'счет', 'счёт', '发票', '請求書', '세금계산서', '영수증', 'فاتورة'];
   
@@ -110,7 +118,7 @@ export function detectPdfCategory(fileName: string): string {
   
   const studyKeywords = ['notes', 'note', 'lecture', 'study', 'class', 'course', 'assignment', 'homework', 'exam', 'notizen', 'vorlesung', 'studium', 'aufgabe', 'hausaufgaben', 'prüfung', 'notes', 'cours', 'étude', 'devoir', 'examen', 'notas', 'clase', 'estudio', 'tarea', 'examen', 'note', 'lezione', 'studio', 'compito', 'esame', 'notas', 'aula', 'estudo', 'tarefa', 'exame', 'aantekeningen', 'college', 'studie', 'huiswerk', 'tentamen', 'заметки', 'лекция', 'учеба', 'задание', 'экзамен', '笔记', '讲座', '学习', '作业', '考试', 'ノート', '講義', '勉強', '宿題', '試験', '노트', '강의', '공부', '과제', '시험', 'ملاحظات', 'محاضرة', 'دراسة', 'واجب', 'امتحان'];
   
-  // Check invoices (highest priority for categorization)
+  // Check invoices
   if (invoiceKeywords.some(keyword => lowerFileName.includes(keyword.toLowerCase()))) {
     return 'Invoices';
   }

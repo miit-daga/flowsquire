@@ -77,13 +77,14 @@ During `flowsquire init`, you'll be asked:
 
 ## Templates
 
-### PDF Workflow (5 rules)
+### PDF Workflow (6 rules)
 
 Automatically organizes PDFs based on filename and size:
 
 | Priority | Rule | Condition | Nested Mode Destination | System Mode Destination |
 |----------|------|-----------|------------------------|------------------------|
 | 500 | Large PDF Compression | > threshold (default: 8MB) | `~/Downloads/PDFs/{category}/Compressed/` | `~/Documents/PDFs/{category}/Compressed/` |
+| 450 | arXiv Research Papers | YYMM.NNNNN format | `~/Downloads/PDFs/Research(arXiv)/` | `~/Documents/PDFs/Research(arXiv)/` |
 | 400 | Invoice Organizer | invoice, bill, payment, receipt, tax | `~/Downloads/PDFs/Invoices/` | `~/Documents/PDFs/Invoices/` |
 | 300 | Bank Statement | bank, statement, transaction, finance, credit, debit | `~/Downloads/PDFs/Finance/` | `~/Documents/PDFs/Finance/` |
 | 200 | Study Notes | notes, note, lecture, study, class, course, assignment, homework, exam | `~/Downloads/PDFs/Study/` | `~/Documents/PDFs/Study/` |
@@ -99,6 +100,16 @@ Automatically organizes PDFs based on filename and size:
 Large PDFs exceeding your configured threshold are automatically categorized before compression:
 - Original file → `PDFs/{category}/`
 - Compressed copy → `PDFs/{category}/Compressed/`
+
+**arXiv Research Papers:**
+Academic papers from arXiv.org are automatically detected by their standardized filename format:
+- **New format (2015+):** `YYMM.NNNNN` (e.g., `2601.16163.pdf`)
+- **Old format (2007-2014):** `YYMM.NNNN` (e.g., `0706.0001.pdf`)
+- **Versioned:** `YYMM.NNNNNvV` (e.g., `2601.16163v1.pdf`)
+
+Example: `2601.16163v1.pdf` → `PDFs/Research(arXiv)/2601.16163v1.pdf`
+
+> **Note:** Currently only arXiv papers are auto-detected for the Research category. Support for other academic paper sources (DOI-based filenames, keywords like "paper", "journal", "conference") is planned for future releases.
 
 Categories detected from filename:
 - **Invoices:** invoice, bill, receipt, rechnung, facture, factura, fattura, fatura, factuur, счет, 发票, 請求書, 세금계산서, فاتورة

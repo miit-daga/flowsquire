@@ -110,6 +110,7 @@ async function initWithTemplates() {
   
   const pdfDestinations = {
     compressed: isNestedMode ? '{downloads}/PDFs/Compressed' : '{documents}/PDFs/Compressed',
+    research: isNestedMode ? '{downloads}/PDFs/Research(arXiv)' : '{documents}/PDFs/Research(arXiv)',
     invoices: isNestedMode ? '{downloads}/PDFs/Invoices' : '{documents}/PDFs/Invoices',
     finance: isNestedMode ? '{downloads}/PDFs/Finance' : '{documents}/PDFs/Finance',
     study: isNestedMode ? '{downloads}/PDFs/Study' : '{documents}/PDFs/Study',
@@ -272,8 +273,37 @@ async function initWithTemplates() {
     updatedAt: new Date(),
   };
   
+  // Rule 1.5: arXiv Research Papers (Priority 450)
+  const arxivRule: Rule = {
+    id: randomUUID(),
+    name: 'PDF arXiv Research Paper Organizer',
+    enabled: true,
+    priority: 450,
+    tags: ['pdf', 'research', 'arxiv', 'paper'],
+    trigger: {
+      type: 'file_created',
+      config: { folder: '{downloads}' },
+    },
+    conditions: [
+      { type: 'extension', operator: 'equals', value: 'pdf' },
+      { type: 'name_pattern', operator: 'matches', value: '^\\d{4}\\.\\d{4,5}(v\\d+)?\\.pdf$' },
+    ],
+    actions: [
+      {
+        type: 'move',
+        config: {
+          destination: pdfDestinations.research,
+          createDirs: true,
+        },
+      },
+    ],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
   // Save all rules
   await saveRule(largePdfCompressionRule);
+  await saveRule(arxivRule);
   await saveRule(invoiceRule);
   await saveRule(bankRule);
   await saveRule(notesRule);
@@ -282,12 +312,14 @@ async function initWithTemplates() {
   // Show appropriate messages based on mode
   if (isNestedMode) {
     console.log(`✓ Created: Large PDF Compression (>${compressionThreshold}MB → Downloads/PDFs/Compressed)`);
+    console.log('✓ Created: PDF arXiv Research Paper Organizer (YYMM.NNNNN → Downloads/PDFs/Research(arXiv))');
     console.log('✓ Created: PDF Invoice Organizer (invoices → Downloads/PDFs/Invoices)');
     console.log('✓ Created: PDF Bank Statement Organizer (bank → Downloads/PDFs/Finance)');
     console.log('✓ Created: PDF Study Notes Organizer (notes → Downloads/PDFs/Study)');
     console.log('✓ Created: PDF Default Organizer (other PDFs → Downloads/PDFs/Unsorted)');
   } else {
     console.log(`✓ Created: Large PDF Compression (>${compressionThreshold}MB → Documents/PDFs/Compressed)`);
+    console.log('✓ Created: PDF arXiv Research Paper Organizer (YYMM.NNNNN → Documents/PDFs/Research(arXiv))');
     console.log('✓ Created: PDF Invoice Organizer (invoices → Documents/PDFs/Invoices)');
     console.log('✓ Created: PDF Bank Statement Organizer (bank → Documents/PDFs/Finance)');
     console.log('✓ Created: PDF Study Notes Organizer (notes → Documents/PDFs/Study)');
