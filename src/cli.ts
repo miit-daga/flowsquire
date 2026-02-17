@@ -5,8 +5,8 @@ import { FileWatcher } from './watchers/file-watcher.js';
 import { getEnabledRules, saveRule } from './db/index.js';
 import { Rule, Action } from './types/index.js';
 import { randomUUID } from 'crypto';
-import { loadConfig, setConfigValue, listConfigPaths, FlowSquireConfig } from './config/index.js';
-import { findMatchingRules, executeActions } from './core/rule-engine.js';
+import { loadConfig, setConfigValue, listConfigPaths, FlowSquireConfig, replaceTemplateVariables } from './config/index.js';
+import { findMatchingRules, executeActions, detectPdfCategory } from './core/rule-engine.js';
 import readline from 'readline';
 import path from 'path';
 import os from 'os';
@@ -116,8 +116,9 @@ async function initWithTemplates() {
     unsorted: isNestedMode ? '{downloads}/PDFs/Unsorted' : '{documents}/PDFs/Unsorted',
   };
   
-  // Rule 1: Large PDF Compression (Priority 500 - highest, only for files > 8MB)
+  // Rule 1: Large PDF Compression (Priority 500 - highest, only for files > threshold)
   // Smart compression: detects category, moves original, then compresses to PDFs/{category}/Compressed/
+  const compressionThreshold = finalConfig.settings.pdfCompressionThresholdMb || 8;
   const largePdfCompressionRule: Rule = {
     id: randomUUID(),
     name: 'Large PDF Compression',
@@ -130,7 +131,7 @@ async function initWithTemplates() {
     },
     conditions: [
       { type: 'extension', operator: 'equals', value: 'pdf' },
-      { type: 'size_greater_than_mb', operator: 'equals', value: 8 },
+      { type: 'size_greater_than_mb', operator: 'equals', value: compressionThreshold },
     ],
     actions: [
       // First: Move original to category folder
@@ -179,7 +180,6 @@ async function initWithTemplates() {
         type: 'move',
         config: {
           destination: pdfDestinations.invoices,
-          pattern: '{filename}_{YYYY}-{MM}-{DD}',
           createDirs: true,
         },
       },
@@ -208,7 +208,6 @@ async function initWithTemplates() {
         type: 'move',
         config: {
           destination: pdfDestinations.finance,
-          pattern: '{filename}_{YYYY}-{MM}',
           createDirs: true,
         },
       },
@@ -282,13 +281,13 @@ async function initWithTemplates() {
 
   // Show appropriate messages based on mode
   if (isNestedMode) {
-    console.log('✓ Created: Large PDF Compression (>8MB → Downloads/PDFs/Compressed)');
+    console.log(`✓ Created: Large PDF Compression (>${compressionThreshold}MB → Downloads/PDFs/Compressed)`);
     console.log('✓ Created: PDF Invoice Organizer (invoices → Downloads/PDFs/Invoices)');
     console.log('✓ Created: PDF Bank Statement Organizer (bank → Downloads/PDFs/Finance)');
     console.log('✓ Created: PDF Study Notes Organizer (notes → Downloads/PDFs/Study)');
     console.log('✓ Created: PDF Default Organizer (other PDFs → Downloads/PDFs/Unsorted)');
   } else {
-    console.log('✓ Created: Large PDF Compression (>8MB → Documents/PDFs/Compressed)');
+    console.log(`✓ Created: Large PDF Compression (>${compressionThreshold}MB → Documents/PDFs/Compressed)`);
     console.log('✓ Created: PDF Invoice Organizer (invoices → Documents/PDFs/Invoices)');
     console.log('✓ Created: PDF Bank Statement Organizer (bank → Documents/PDFs/Finance)');
     console.log('✓ Created: PDF Study Notes Organizer (notes → Documents/PDFs/Study)');
@@ -709,7 +708,10 @@ async function runInteractiveSetup(config: FlowSquireConfig): Promise<void> {
     // Question 3: Screenshots folder (for Shottr or native screenshots)
     console.log('⚠️  Note: Using Desktop or Documents for screenshots may cause detection issues');
     console.log('    due to macOS FSEvents limitations. For best results, use a custom folder');
-    console.log('    (e.g., ~/Downloads/Screenshots).\n');
+    console.log('    (e.g., ~/Downloads/Screenshots).');
+    console.log('\n⚠️  Note: Screenshot metadata (app name) capture takes ~400ms due to macOS AppleScript');
+    console.log('    execution time. If you switch apps immediately after taking a screenshot, the');
+    console.log('    detected app may be inaccurate. For best results, stay in the same app briefly.\n');
     const defaultScreenshots = config.paths.screenshots;
     const screenshotsAnswer = await askQuestion(
       rl,
@@ -749,7 +751,25 @@ async function runInteractiveSetup(config: FlowSquireConfig): Promise<void> {
     await setConfigValue('downloadsMode', downloadsMode);
     console.log(`✓ Downloads organizer mode set to: ${downloadsMode}\n`);
 
-    // Question 5: Screenshot organization mode
+    // Question 5: PDF Compression Threshold
+    console.log('\n📄 Large PDF Compression Settings\n');
+    console.log('⚠️  Note: PDFs larger than the threshold will be automatically compressed.');
+    console.log('    • Original file → Moved to PDFs/{category}/ (Invoices, Finance, Study, or Unsorted)');
+    console.log('    • Compressed copy → Created in PDFs/{category}/Compressed/');
+    console.log('    • Both files are preserved for easy access\n');
+    
+    const thresholdAnswer = await askQuestion(rl, 'Enter compression threshold in MB [default: 8]: ');
+    const pdfCompressionThresholdMb = thresholdAnswer ? parseInt(thresholdAnswer, 10) : 8;
+    
+    if (isNaN(pdfCompressionThresholdMb) || pdfCompressionThresholdMb < 1) {
+      console.log('⚠️  Invalid threshold, using default: 8 MB');
+      await setConfigValue('pdfCompressionThresholdMb', '8');
+    } else {
+      await setConfigValue('pdfCompressionThresholdMb', String(pdfCompressionThresholdMb));
+      console.log(`✓ PDF compression threshold set to: ${pdfCompressionThresholdMb} MB\n`);
+    }
+
+    // Question 6: Screenshot organization mode
     console.log('\n📸 How should screenshots be organized?\n');
     console.log('[1] Full Metadata (recommended)');
     console.log('    • Organizes by: App/Domain/{filename_date}');
@@ -820,9 +840,14 @@ async function promptOrganizeExistingFiles(rl: readline.Interface, config: FlowS
       // Calculate destination
       const action = rule.actions[0];
       if (action && (action.type === 'move' || action.type === 'copy' || action.type === 'compress')) {
-        const destTemplate = action.config.destination;
         const fileName = path.basename(filePath);
-        // Simple destination preview (without pattern processing)
+        
+        // Resolve template variables and {category} placeholder
+        const category = detectPdfCategory(fileName);
+        let destTemplate = replaceTemplateVariables(action.config.destination, config);
+        destTemplate = destTemplate.replace(/{category}/g, category);
+        
+        // Build destination path
         let destPath: string;
         if (action.type === 'compress' && action.config.pattern) {
           // For compression, show the compressed filename

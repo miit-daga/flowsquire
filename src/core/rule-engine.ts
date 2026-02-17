@@ -23,27 +23,40 @@ function evaluateCondition(condition: Condition, filePath: string): boolean {
   const fileName = path.basename(filePath);
   const fileNameWithoutExt = path.basename(filePath, path.extname(filePath));
   const ext = path.extname(filePath).toLowerCase();
-  const conditionValue = String(condition.value).toLowerCase();
+  const lowerFileNameWithoutExt = fileNameWithoutExt.toLowerCase();
 
   switch (condition.type) {
     case 'extension':
-      // Remove leading dot if present for comparison
       const cleanExt = ext.startsWith('.') ? ext.slice(1) : ext;
-      const result = matchValue(cleanExt, condition);
-      return result;
+      return matchValue(cleanExt, condition);
     case 'name_pattern':
       return matchValue(fileName, condition);
     case 'name_contains':
-      return fileNameWithoutExt.toLowerCase().includes(conditionValue);
+      if (condition.operator === 'in' && Array.isArray(condition.value)) {
+        return condition.value.some(keyword => 
+          lowerFileNameWithoutExt.includes(keyword.toLowerCase())
+        );
+      }
+      return lowerFileNameWithoutExt.includes(String(condition.value).toLowerCase());
     case 'name_starts_with':
-      return fileNameWithoutExt.toLowerCase().startsWith(conditionValue);
+      if (condition.operator === 'in' && Array.isArray(condition.value)) {
+        return condition.value.some(keyword => 
+          lowerFileNameWithoutExt.startsWith(keyword.toLowerCase())
+        );
+      }
+      return lowerFileNameWithoutExt.startsWith(String(condition.value).toLowerCase());
     case 'name_ends_with':
-      return fileNameWithoutExt.toLowerCase().endsWith(conditionValue);
+      if (condition.operator === 'in' && Array.isArray(condition.value)) {
+        return condition.value.some(keyword => 
+          lowerFileNameWithoutExt.endsWith(keyword.toLowerCase())
+        );
+      }
+      return lowerFileNameWithoutExt.endsWith(String(condition.value).toLowerCase());
     case 'size_greater_than_mb':
       try {
         const stats = require('fs').statSync(filePath);
         const sizeMB = stats.size / (1024 * 1024);
-        return sizeMB > Number(conditionValue);
+        return sizeMB > Number(condition.value);
       } catch {
         return false;
       }
@@ -87,34 +100,30 @@ export function findMatchingRules(rules: Rule[], filePath: string): Rule[] {
 }
 
 // Helper function to detect PDF category from filename
-function detectPdfCategory(fileName: string): string {
+export function detectPdfCategory(fileName: string): string {
   const lowerFileName = fileName.toLowerCase();
   
-  // Finance / Invoices
-  if (lowerFileName.includes('invoice')) return 'Invoices';
-  if (lowerFileName.includes('bill')) return 'Invoices';
-  if (lowerFileName.includes('payment')) return 'Invoices';
-  if (lowerFileName.includes('receipt')) return 'Invoices';
-  if (lowerFileName.includes('tax')) return 'Invoices';
+  // Multilingual keywords matching the rule definitions
+  const invoiceKeywords = ['invoice', 'bill', 'receipt', 'rechnung', 'facture', 'factura', 'fattura', 'fatura', 'factuur', 'счет', 'счёт', '发票', '請求書', '세금계산서', '영수증', 'فاتورة'];
   
-  // Finance / Banking
-  if (lowerFileName.includes('bank')) return 'Finance';
-  if (lowerFileName.includes('statement')) return 'Finance';
-  if (lowerFileName.includes('transaction')) return 'Finance';
-  if (lowerFileName.includes('finance')) return 'Finance';
-  if (lowerFileName.includes('credit')) return 'Finance';
-  if (lowerFileName.includes('debit')) return 'Finance';
+  const financeKeywords = ['bank', 'statement', 'transaction', 'kontoauszug', 'banque', 'relevé', 'banco', 'estado de cuenta', 'banca', 'estratto conto', 'extrato', 'afschrift', 'банк', 'выписка', '银行', '账单', '对账单', '銀行', '明細', '明細書', '은행', '거래내역', '명세서', 'بنك', 'كشف حساب'];
   
-  // Study / Education
-  if (lowerFileName.includes('notes')) return 'Study';
-  if (lowerFileName.includes('note')) return 'Study';
-  if (lowerFileName.includes('lecture')) return 'Study';
-  if (lowerFileName.includes('study')) return 'Study';
-  if (lowerFileName.includes('class')) return 'Study';
-  if (lowerFileName.includes('course')) return 'Study';
-  if (lowerFileName.includes('assignment')) return 'Study';
-  if (lowerFileName.includes('homework')) return 'Study';
-  if (lowerFileName.includes('exam')) return 'Study';
+  const studyKeywords = ['notes', 'note', 'lecture', 'study', 'class', 'course', 'assignment', 'homework', 'exam', 'notizen', 'vorlesung', 'studium', 'aufgabe', 'hausaufgaben', 'prüfung', 'notes', 'cours', 'étude', 'devoir', 'examen', 'notas', 'clase', 'estudio', 'tarea', 'examen', 'note', 'lezione', 'studio', 'compito', 'esame', 'notas', 'aula', 'estudo', 'tarefa', 'exame', 'aantekeningen', 'college', 'studie', 'huiswerk', 'tentamen', 'заметки', 'лекция', 'учеба', 'задание', 'экзамен', '笔记', '讲座', '学习', '作业', '考试', 'ノート', '講義', '勉強', '宿題', '試験', '노트', '강의', '공부', '과제', '시험', 'ملاحظات', 'محاضرة', 'دراسة', 'واجب', 'امتحان'];
+  
+  // Check invoices (highest priority for categorization)
+  if (invoiceKeywords.some(keyword => lowerFileName.includes(keyword.toLowerCase()))) {
+    return 'Invoices';
+  }
+  
+  // Check finance/banking
+  if (financeKeywords.some(keyword => lowerFileName.includes(keyword.toLowerCase()))) {
+    return 'Finance';
+  }
+  
+  // Check study/education
+  if (studyKeywords.some(keyword => lowerFileName.includes(keyword.toLowerCase()))) {
+    return 'Study';
+  }
   
   return 'Unsorted';
 }

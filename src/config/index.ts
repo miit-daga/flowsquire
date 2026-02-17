@@ -20,6 +20,7 @@ export interface FlowSquireConfig {
   settings: {
     downloadsMode: 'nested' | 'system';
     screenshotMode: 'metadata' | 'by-app' | 'by-date';
+    pdfCompressionThresholdMb: number;
   };
   version: string;
 }
@@ -38,6 +39,7 @@ const DEFAULT_CONFIG: FlowSquireConfig = {
   settings: {
     downloadsMode: 'nested',
     screenshotMode: 'metadata',
+    pdfCompressionThresholdMb: 8,
   },
   version: '1.0.0',
 };
@@ -85,7 +87,10 @@ export async function saveConfig(config: FlowSquireConfig): Promise<void> {
 export async function getConfigValue(key: string): Promise<string | undefined> {
   const config = await loadConfig();
   if (key === 'downloadsMode' || key === 'screenshotMode') {
-    return config.settings[key as keyof typeof config.settings];
+    return config.settings[key as keyof typeof config.settings] as string;
+  }
+  if (key === 'pdfCompressionThresholdMb') {
+    return String(config.settings.pdfCompressionThresholdMb);
   }
   return config.paths[key];
 }
@@ -94,11 +99,14 @@ export async function setConfigValue(key: string, value: string): Promise<void> 
   const config = await loadConfig();
   // Handle kebab-case to camelCase conversion for CLI args
   const normalizedKey = key === 'downloads-mode' ? 'downloadsMode' : 
-                        key === 'screenshot-mode' ? 'screenshotMode' : key;
+                        key === 'screenshot-mode' ? 'screenshotMode' : 
+                        key === 'pdf-compression-threshold-mb' ? 'pdfCompressionThresholdMb' : key;
   if (normalizedKey === 'downloadsMode') {
     config.settings.downloadsMode = value as 'nested' | 'system';
   } else if (normalizedKey === 'screenshotMode') {
     config.settings.screenshotMode = value as 'metadata' | 'by-app' | 'by-date';
+  } else if (normalizedKey === 'pdfCompressionThresholdMb') {
+    config.settings.pdfCompressionThresholdMb = parseInt(value, 10) || 8;
   } else {
     config.paths[normalizedKey] = value;
   }
@@ -118,11 +126,9 @@ export function replaceTemplateVariables(template: string, config: FlowSquireCon
     result = result.replaceAll(placeholder, value);
   }
   
-  // Replace metadata-based template variables if metadata is provided
-  if (metadata) {
-    result = result.replaceAll('{app}', metadata.appName ? sanitizeForPath(metadata.appName) : 'Unknown');
-    result = result.replaceAll('{domain}', metadata.domain ? sanitizeForPath(metadata.domain) : 'General');
-  }
+  // Replace metadata-based template variables (always, even if metadata is null/undefined)
+  result = result.replaceAll('{app}', metadata?.appName ? sanitizeForPath(metadata.appName) : 'Unknown');
+  result = result.replaceAll('{domain}', metadata?.domain ? sanitizeForPath(metadata.domain) : 'General');
   
   return result;
 }

@@ -17,6 +17,8 @@ export class FileWatcher {
   private watchers: Map<string, chokidar.FSWatcher> = new Map();
   private options: FileWatcherOptions;
   private processingFiles: Set<string> = new Set();
+  private metadataCache: Map<string, { appName?: string; domain?: string } | null> = new Map();
+  private pendingMetadata: Map<string, Promise<void>> = new Map();
 
   constructor(options: FileWatcherOptions) {
     this.options = options;
@@ -106,8 +108,12 @@ export class FileWatcher {
     });
 
     // Separate screenshot rules from regular file rules
-    const fileRules = rules.filter(r => r.trigger.type === 'file_created' || r.trigger.type === 'file_modified');
-    const screenshotRules = rules.filter(r => r.trigger.type === 'screenshot');
+    // Screenshot rules are identified by their 'screenshot' tag
+    const screenshotRules = rules.filter(r => r.tags.includes('screenshot'));
+    const fileRules = rules.filter(r => 
+      (r.trigger.type === 'file_created' || r.trigger.type === 'file_modified') && 
+      !r.tags.includes('screenshot')
+    );
 
     // Handle regular file events
     if (fileRules.length > 0) {
@@ -116,9 +122,38 @@ export class FileWatcher {
         .on('change', (filePath) => this.handleFileEvent(filePath, fileRules, 'file_modified'));
     }
     
-    // Handle screenshot events
+    // Handle screenshot events with immediate metadata capture
     if (screenshotRules.length > 0) {
-      watcher.on('add', (filePath) => {
+      // Create a separate watcher WITHOUT awaitWriteFinish for immediate metadata capture
+      const immediateWatcher = chokidar.watch(folder, {
+        ignored: /(^|[/\\])\../,
+        persistent: true,
+        ignoreInitial: true,
+      });
+
+      // Capture metadata IMMEDIATELY when file is detected
+      immediateWatcher.on('add', async (filePath) => {
+        const ext = path.extname(filePath).toLowerCase();
+        if (['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext)) {
+          // Start capture immediately and store promise for main watcher to wait on
+          const capturePromise = captureScreenshotMetadata().then(metadata => {
+            this.metadataCache.set(filePath, metadata ? { appName: metadata.appName, domain: metadata.domain } : null);
+          });
+          this.pendingMetadata.set(filePath, capturePromise);
+        }
+      });
+
+      // Store immediate watcher for cleanup
+      this.watchers.set(`${folder}-immediate`, immediateWatcher);
+      
+      // Process file after stabilization with cached metadata (using main watcher)
+      watcher.on('add', async (filePath) => {
+        // Wait for pending metadata capture to complete
+        const pendingPromise = this.pendingMetadata.get(filePath);
+        if (pendingPromise) {
+          await pendingPromise;
+          this.pendingMetadata.delete(filePath);
+        }
         this.handleScreenshotEvent(filePath, screenshotRules);
       });
     }
@@ -150,13 +185,7 @@ export class FileWatcher {
 
       // Execute only the first (highest priority) matching rule
       const highestPriorityRule = matchingRules[0];
-      
-      // Check if this is a screenshot rule by looking at tags
-      if (highestPriorityRule.tags.includes('screenshot')) {
-        await this.executeScreenshotRule(highestPriorityRule, filePath);
-      } else {
-        await this.executeRule(highestPriorityRule, filePath);
-      }
+      await this.executeRule(highestPriorityRule, filePath);
     } finally {
       // Remove from processing after a delay to handle rapid successive events
       setTimeout(() => {
@@ -184,7 +213,14 @@ export class FileWatcher {
 
       // Execute only the first (highest priority) matching rule
       const highestPriorityRule = matchingRules[0];
-      await this.executeScreenshotRule(highestPriorityRule, filePath);
+      
+      // Retrieve cached metadata (captured immediately on file creation)
+      const cachedMetadata = this.metadataCache.get(filePath);
+
+      await this.executeScreenshotRule(highestPriorityRule, filePath, cachedMetadata || undefined);
+      
+      // Clean up metadata cache
+      this.metadataCache.delete(filePath);
     } finally {
       // Remove from processing after a delay to handle rapid successive events
       setTimeout(() => {
@@ -273,13 +309,12 @@ export class FileWatcher {
     }
   }
 
-  private async executeScreenshotRule(rule: Rule, filePath: string): Promise<void> {
+  private async executeScreenshotRule(rule: Rule, filePath: string, cachedMetadata?: { appName?: string; domain?: string }): Promise<void> {
     const runId = randomUUID();
     const startTime = new Date();
 
     console.log(`  → Rule: ${rule.name}`);
-    console.log(`  📸 Capturing screenshot metadata...`);
-
+    
     // Get file stats for logging
     let fileSize: number | undefined;
     try {
@@ -289,8 +324,19 @@ export class FileWatcher {
       // File might not exist anymore
     }
 
-    // Capture metadata (macOS only, with fallback)
-    const metadata = await captureScreenshotMetadata();
+    // Use cached metadata (captured immediately on file creation)
+    const metadata = cachedMetadata ? { 
+      appName: cachedMetadata.appName || 'Unknown',
+      windowTitle: 'Unknown',
+      timestamp: new Date(),
+      domain: cachedMetadata.domain
+    } : null;
+    
+    if (metadata) {
+      console.log(`  📸 Screenshot metadata:`);
+    } else {
+      console.log(`  📸 No metadata available:`);
+    }
     
     if (metadata) {
       console.log(`    App: ${metadata.appName}`);

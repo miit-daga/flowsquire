@@ -81,7 +81,7 @@ function isBrowser(appName: string): boolean {
 async function getForegroundAppName(): Promise<string | null> {
   try {
     const { stdout } = await execAsync(
-      `osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true'`
+      `osascript -e 'tell application "System Events" to get displayed name of first application process whose frontmost is true'`
     );
     return stdout.trim();
   } catch {

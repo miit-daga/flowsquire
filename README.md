@@ -20,7 +20,7 @@ That's it. Your files organize themselves.
 - **Screenshot Organizer**: Organize screenshots by app, website domain, and date (macOS)
 - **Priority-Based Rules**: Higher priority rules execute first
 - **Dry-Run Mode**: Preview actions before executing
-- **PDF Compression**: Automatically compress large PDFs (>8MB)
+- **PDF Compression**: Automatically compress large PDFs (configurable threshold, default: 8MB)
 - **Interactive Setup**: Guided wizard for first-time configuration
 
 ## Installation
@@ -69,7 +69,8 @@ During `flowsquire init`, you'll be asked:
 4. **Downloads organizer mode**:
    - `nested` — Organize inside Downloads subfolders (Images/, Videos/, etc.)
    - `system` — Move to system folders (Pictures/, Movies/, Music/, etc.)
-5. **Screenshot organizer mode**:
+5. **PDF compression threshold** — Size in MB above which PDFs are compressed (default: 8)
+6. **Screenshot organizer mode**:
    - `metadata` — Organize by App/Domain (macOS only)
    - `by-app` — Organize by App name only
    - `by-date` — Organize by date (works on all platforms)
@@ -82,7 +83,7 @@ Automatically organizes PDFs based on filename and size:
 
 | Priority | Rule | Condition | Nested Mode Destination | System Mode Destination |
 |----------|------|-----------|------------------------|------------------------|
-| 500 | Large PDF Compression | > 8MB | `~/Downloads/PDFs/{category}/Compressed/` | `~/Documents/PDFs/{category}/Compressed/` |
+| 500 | Large PDF Compression | > threshold (default: 8MB) | `~/Downloads/PDFs/{category}/Compressed/` | `~/Documents/PDFs/{category}/Compressed/` |
 | 400 | Invoice Organizer | invoice, bill, payment, receipt, tax | `~/Downloads/PDFs/Invoices/` | `~/Documents/PDFs/Invoices/` |
 | 300 | Bank Statement | bank, statement, transaction, finance, credit, debit | `~/Downloads/PDFs/Finance/` | `~/Documents/PDFs/Finance/` |
 | 200 | Study Notes | notes, note, lecture, study, class, course, assignment, homework, exam | `~/Downloads/PDFs/Study/` | `~/Documents/PDFs/Study/` |
@@ -91,10 +92,11 @@ Automatically organizes PDFs based on filename and size:
 **Features:**
 - Cross-platform Ghostscript support (macOS/Linux: `gs`, Windows: `gswin64c`)
 - Quality levels: screen (low), ebook (medium), printer (high)
-- Date pattern support: `{filename}_{YYYY}-{MM}-{DD}`
+- Preserves original filenames
+- Configurable compression threshold (set during `flowsquire init`)
 
 **Smart Compression:**
-Large PDFs (>8MB) are automatically categorized before compression:
+Large PDFs exceeding your configured threshold are automatically categorized before compression:
 - Original file → `PDFs/{category}/`
 - Compressed copy → `PDFs/{category}/Compressed/`
 
@@ -164,12 +166,14 @@ flowsquire config --<key>                # Get a config value
 **Mode Settings:**
 - `--downloads-mode <nested|system>` — Downloads organizer mode
 - `--screenshot-mode <metadata|by-app|by-date>` — Screenshot organizer mode
+- `--pdf-compression-threshold-mb <number>` — PDF compression threshold in MB
 
 **Examples:**
 ```bash
 flowsquire config --downloads ~/Downloads
 flowsquire config --downloads-mode system
 flowsquire config --screenshot-mode by-date
+flowsquire config --pdf-compression-threshold-mb 12
 ```
 
 > **Note:** After changing modes, delete rules and re-run `flowsquire init` to regenerate rules.
